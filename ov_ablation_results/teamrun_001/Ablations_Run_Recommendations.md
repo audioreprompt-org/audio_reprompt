@@ -1,14 +1,14 @@
 # Recomendaciones de Ejecución para Verificar las Ablaciones B2 y B3
 
-Documento complementario de [Ablations_Analysis.md](Ablations_Analysis.md). Define qué ejecuciones adicionales realizar y cómo evaluarlas tras adoptar $\text{CLAP}(\text{prompt\_original}, \text{audio}_{\text{reprompt}})$ (`_cross.csv`) como métrica primaria y habilitar el selector `--variants` en `models/ablation_runner.py`.
+Documento complementario de [Ablations_Analysis.md](Ablations_Analysis.md). Define qué ejecuciones adicionales realizar y cómo evaluarlas tras adoptar $\text{CLAP}(\text{prompt original}, \text{audio}_{\text{reprompt}})$ (`_cross.csv`) como métrica primaria y habilitar el selector `--variants` en `models/ablation_runner.py`.
 
 ---
 
 ## 1. Diagnóstico actual por ablación y métrica
 
-| Ablación | Resultado en $\text{CLAP}(\text{prompt\_original}, \text{audio}_{\text{reprompt}})$ (`_cross.csv`, Primaria) | Resultado en $\text{CLAP}(\text{reprompt}, \text{audio}_{\text{reprompt}})$ (Secundaria) | Acción recomendada |
+| Ablación | Resultado en $\text{CLAP}(\text{prompt original}, \text{audio}_{\text{reprompt}})$ (`_cross.csv`, Primaria) | Resultado en $\text{CLAP}(\text{reprompt}, \text{audio}_{\text{reprompt}})$ (Secundaria) | Acción recomendada |
 |---|---|---|---|
-| **B1** (`V1..V4`) | Sin diferencia entre versiones: medias `0.1192`, `0.1161`, `0.1112`, `0.1172` (Friedman $p = 0.240$, todos los pares $p_{\text{Holm}} = 1.0$). | **Fuerte a favor de V3**: `0.2246` vs. `0.1345–0.1462` ($\Delta \approx +0.08\text{–}0.09, p_{\text{Holm}} < 0.0001, d_z \approx 0.45\text{–}0.49$). | **No repetir B1.** Se mantiene **V3** porque es la única plantilla cuyas instrucciones musicales son seguidas de forma consistente por el generador de audio. |
+| **B1** (`V1..V4`) | Sin diferencia entre versiones: medias `0.1192`, `0.1161`, `0.1112`, `0.1172` (Friedman $p = 0.240$, todos los pares $p_{\text{Holm}} = 1.0$). | **Fuerte a favor de V3**: `0.2246` vs. `0.1345–0.1462` ($\Delta \approx +0.08\text{--}0.09, p_{\text{Holm}} < 0.0001, d_z \approx 0.45\text{--}0.49$). | **No repetir B1.** Se mantiene **V3** porque es la única plantilla cuyas instrucciones musicales son seguidas de forma consistente por el generador de audio. |
 | **B2** (Filtro vs. Sin filtro) | Sin diferencia significativa: `B2a (filtro) = 0.1142` vs. `B2b (sin filtro) = 0.1026` ($\Delta = -0.0116, p_t = 0.101, p_w = 0.088$). | Débil a favor de `B2b`: `0.2430` vs. `0.2048` ($\Delta = +0.0382, p_t = 0.038, d_z = 0.19$), del orden del ruido entre runs (`0.027`). | **Opcional / Baja prioridad (§3).** Si se busca confirmar si el filtro afecta la generación, correr 3 semillas adicionales solo con V3. |
 | **B3** (Creatividad y `reasoning_effort`) | Sin diferencia significativa tras Holm (Friedman $p = 0.107$). `B3b (default)` obtiene la media más alta (`0.1213`), mientras que el prompt creativo `B3c` cae a `0.1061` ($p = 0.032$ sin corregir, $p_{\text{Holm}} = 0.161$). `B3f (none) = 0.1195`. | Moderada: `B3b (0.2313)` supera a las variantes deterministas `B3a (0.1798, p_Holm=0.021)` y `B3e (0.1876, p_Holm=0.036)`. `B3d` y `B3e` no aportan sobre `B3c` y `B3a`. | **Repetir con subconjunto reducido (`VARIANTS=core+aa`) (§4)** para ahorrar 33% de cómputo (o 17% incluyendo el control A/A `B3g`), descartando `B3d` y `B3e`. |
 
@@ -16,11 +16,11 @@ Documento complementario de [Ablations_Analysis.md](Ablations_Analysis.md). Defi
 
 ## 2. Consideración clave sobre la métrica primaria antes de lanzar nuevos runs
 
-Al evaluar $\text{CLAP}(\text{prompt\_original}, \text{audio}_{\text{reprompt}})$, todas las variantes de B1, B2 y B3 se concentran en una banda estrecha de **0.103 a 0.121**, con diferencias entre variantes $|\Delta| \le 0.015$ ($d_z \le 0.20$).
+Al evaluar $\text{CLAP}(\text{prompt original}, \text{audio}_{\text{reprompt}})$, todas las variantes de B1, B2 y B3 se concentran en una banda estrecha de **0.103 a 0.121**, con diferencias entre variantes $|\Delta| \le 0.015$ ($d_z \le 0.20$).
 
 - **Por qué ocurre esto**: El prompt original del usuario describe una escena de comida/bebida (*"I'm in the office with my partner and we're gonna drink a glass of tonic water..."*) y no contiene vocabulario musical. LAION-CLAP asigna una similitud coseno baja y casi constante ($\sim 0.11$) entre cualquier texto narrativo de comida y cualquier pista instrumental, independientemente de la variante de reprompt.
 - **Implicación para la potencia estadística**:
-  - Para detectar un efecto de $|\Delta| \approx 0.015$ ($d_z \approx 0.19$, como `B3c vs B3b` en `_cross.csv`) con $\alpha = 0.05$ corregido por Holm (3 contrastes) y 80% de potencia, se requieren **$N \approx 360\text{–}480$ observaciones pareadas** (es decir, **3 runs nuevos** de `sample_size=120` sumados al run existente de `seed=42`).
+  - Para detectar un efecto de $|\Delta| \approx 0.015$ ($d_z \approx 0.19$, como `B3c vs B3b` en `_cross.csv`) con $\alpha = 0.05$ corregido por Holm (3 contrastes) y 80% de potencia, se requieren **$N \approx 360\text{--}480$ observaciones pareadas** (es decir, **3 runs nuevos** de `sample_size=120` sumados al run existente de `seed=42`).
   - Para diferencias de $|\Delta| \le 0.008$ ($d_z \le 0.10$, como `B1` o `B3a/B3f vs B3b` en `_cross.csv`), se necesitarían más de 1 000 prompts, lo cual no tiene relevancia práctica.
 - **Recomendación de criterio (Regla de Decisión Conjunta `a + b`)**:
   1. **(a) Comparación contra el audio baseline real (`data/tracks/raw_ablations`)**:
@@ -100,6 +100,8 @@ make ablation-ec2-run EXPERIMENT=B3 VARIANTS=core+aa SEED=45 SAMPLE_SIZE=120 GEN
 
 Una vez completados los runs con `seed=43, 44, 45`, analizar los 4 runs conjuntamente mediante un **modelo lineal mixto** con efectos aleatorios cruzados por `run` y `id_prompt`:
 
-$$\text{CLAP}_{ijk} = \beta_0 + \beta_{\text{variante}(i)} + u_{\text{run}(j)} + v_{\text{prompt}(k)} + \varepsilon_{ijk}$$
+$$
+\text{CLAP}_{ijk} = \beta_0 + \beta_{\text{variante}(i)} + u_{\text{run}(j)} + v_{\text{prompt}(k)} + \varepsilon_{ijk}
+$$
 
 acompañado de contrastes pareados de Wilcoxon estratificados por `run` y corrección de Holm ($\alpha = 0.05$).
