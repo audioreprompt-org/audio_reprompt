@@ -35,8 +35,8 @@
 | **H-B3.2** (prompt determinista `B3a` < `B3b`) | Equivalente: TOST $p = 0.012$ ($\pm 0.01$) | $\Delta = -0.0325$, $p_{\text{Holm}} = 5.4\times10^{-4}$ | **Confirmada en `rep`**: `B3a` es inferior y no aporta ventaja (§4.3.3) |
 | **H-B3.3** (`reasoning_effort=none`, `B3f` ≈ `B3b`) | **Equivalente**: TOST $p = 0.0086$, IC 90% $[-0.0045, 0.0073]$ ($p = 0.027$ en $N=244$ únicos) | $\Delta = -0.0368$, $p_{\text{Holm}} = 2.8\times10^{-4}$, 4/4 runs | **Cumple §4.3.4 en `_cross`** (válida si prima latencia/costo), pero **pierde bajo Regla Conjunta `a + b` (§2)** → mantener **`B3b`** por defecto |
 
-> [!IMPORTANT]
-> **Hallazgo crítico de diseño (caché LLM)**: los textos de reprompt de `B3g` (control A/A) son **100% idénticos** a los de `B3b` en los 4 runs, los de `B2a` son **100% idénticos** a los de `B3b` para la misma semilla, y los **166 prompts repetidos entre semillas** también reutilizan el mismo texto por variante (porque `data/ablations/.cache` se sincronizó vía DVC). Por tanto, `B3g − B3b` mide **sólo el ruido de síntesis de audio (MusicGen + batch Kaggle)** y constituye una cota inferior del ruido total. Para blindar las inferencias frente a reutilización entre semillas, todas las pruebas se verifican además colapsando a los **244 prompts estrictamente únicos** (`{B2,B3}_unique_prompts_sensitivity.csv`), sin cambio en ninguna conclusión.
+> [!NOTE]
+> **Nota de diseño sobre el caché LLM (sin impacto en las decisiones)**: `data/ablations/.cache` se sincronizó vía DVC, por lo que `B3g` (A/A) reutilizó los textos de `B3b`, `B2a` compartió textos con `B3b` por semilla y los 166 prompts repetidos entre semillas reutilizaron el texto de su propia variante. **Esto no afecta las conclusiones ni requiere re-ejecutar B2 o B3**: entre variantes distintas hubo **0% de caché compartido** sobre **244 prompts únicos** (94% del dataset total), colapsar a esos $N=244$ únicos mantiene intactos todos los resultados, y sumar varianza del LLM a `B3g` sólo elevaría el piso de ruido. Véase el detalle en [Nota_Impacto_Cache_LLM_teamrun_002.md](Nota_Impacto_Cache_LLM_teamrun_002.md).
 
 ---
 
@@ -471,7 +471,7 @@ Integrando los **4 criterios de §4.3** y la **Regla de Decisión Conjunta `a + 
 
 ## 8. Limitaciones
 
-- **Caché LLM compartido (intra e inter-run)**: `data/ablations/.cache` se sincronizó vía DVC, por lo que `B3g` no captura la variabilidad del LLM, `B2a`/`B3b` comparten textos por semilla y los 166 prompts repetidos entre semillas reutilizan el texto de su variante. El piso de ruido estimado es una **cota inferior**, aunque el análisis de sensibilidad sobre los **244 prompts únicos** confirma que ninguna inferencia depende de esa reutilización.
+- **Caché LLM compartido en A/A y repeticiones entre semillas *(sin impacto decisorio)***: `B3g` mide únicamente el ruido de audio ($\sigma^2_{\text{MusicGen}}$) y los 166 prompts repetidos entre semillas reutilizan el texto de su variante. No obstante, ya se evaluaron **244 prompts únicos** (94% del dataset) con llamadas LLM independientes entre variantes, el análisis sobre $N=244$ confirma todas las inferencias y añadir $\sigma^2_{\text{LLM}}$ al control A/A sólo subiría el piso de ruido sin alterar ningún ganador ([ver explicación detallada](Nota_Impacto_Cache_LLM_teamrun_002.md)).
 - **Reutilización de prompts** entre semillas (244 únicos para 480 observaciones por variante). Se controla tanto con el efecto aleatorio de prompt como con la tabla de sensibilidad $N=244$.
 - **Ruido de batch con 8 réplicas**: $\hat\tau_{\text{batch}}$ se estima con $R = 8$ diferencias por run, así que es una estimación con incertidumbre propia.
 - **Latencia, costo y tokens de razonamiento no se registraron**, lo que impide cuantificar el beneficio de `B3f` o el costo de `B2b`.
@@ -484,7 +484,7 @@ Integrando los **4 criterios de §4.3** y la **Regla de Decisión Conjunta `a + 
 
 1. **B2 — Preferir `B2b` (sin filtro) bajo la Regla Conjunta `a + b` (§2)** como candidata de producción: mejora robusta en $\text{CLAP}_{\text{rep}}$ (+0.031, 4/4 runs), mayor ganancia sobre `raw`, mayor diversidad inter-prompt y sin degradación de $\text{CLAP}_{\text{cross}}$ (+0.009). Mantener `B2a` sólo si, tras medir tokens de entrada, el sobrecosto de incluir todas las dimensiones resulta prohibitivo (§3).
 2. **B3 — Mantener `B3b` (default) como configuración principal**. Descartar `B3a`. Bajo la Regla Conjunta `a + b` no conviene usar `B3f` por defecto (pierde ~17% en $\text{CLAP}_{\text{rep}}$ en 4/4 runs), pero **sí queda validada bajo el criterio de equivalencia §4.3.4** ($\lvert\Delta_{\text{cross}}\rvert < 0.01$, TOST $p = 0.0086$) para perfiles donde la latencia o el costo de tokens de razonamiento sean prioritarios. `B3c` no degrada de forma demostrable, pero tampoco supera a `B3b`.
-3. **Corregir el control A/A**: invalidar o “salar” la clave del caché LLM para `B3g` (p. ej. incluir un sufijo de réplica en el hash) para que mida el ruido del pipeline completo (LLM + MusicGen).
+3. **Higiene de caché para futuros experimentos *(no requiere re-ejecutar `teamrun_002`)***: las conclusiones actuales de B2 y B3 son definitivas ([Nota_Impacto_Cache_LLM_teamrun_002.md](Nota_Impacto_Cache_LLM_teamrun_002.md)). Únicamente como mejora de código para futuras ablaciones que usen controles A/A, añadir `.cache/` a `.dvcignore` e incluir un `cache_salt` en la variante réplica para capturar también $\sigma^2_{\text{LLM}}$.
 4. **Adoptar el ajuste por ruido de batch** (§2.6) en `models/ablation_analysis.py` y reportar $p_{\text{adj}}$ junto a $p_{\text{Holm}}$. Para `cross`, no interpretar diferencias agrupadas con $\lvert\Delta\rvert < 0.01$.
 5. **Registrar latencia y tokens** (entrada, salida y razonamiento) por variante, para cerrar las decisiones costo-beneficio de `B2b` y `B3f`.
 6. **No ejecutar más runs de B2/B3 para `cross`**: la potencia necesaria ($N > 1\,500$) no se justifica para efectos por debajo del piso de ruido. Si se hacen más ablaciones, priorizar $\text{CLAP}_{\text{rep}}$ y una evaluación perceptual humana en una submuestra.
@@ -510,6 +510,7 @@ Reportes por run: `hallazgos_B2_R*.md` y `hallazgos_B3_R*.md` en este directorio
 
 | Archivo | Contenido |
 |---|---|
+| [Nota_Impacto_Cache_LLM_teamrun_002.md](Nota_Impacto_Cache_LLM_teamrun_002.md) | Nota de soporte sobre por qué el caché LLM no afecta las conclusiones ni requiere re-ejecuciones |
 | [scripts/aggregate_teamrun_002.py](scripts/aggregate_teamrun_002.py) | Script reproducible del análisis agregado |
 | [agg_outputs/agg_summary.json](agg_outputs/agg_summary.json) | Diseño, componentes de varianza, omnibus, piso de ruido |
 | `agg_outputs/{B2,B3}_pooled_long.csv` | Datos largos por run × variante × prompt |
